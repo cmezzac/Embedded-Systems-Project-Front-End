@@ -6,41 +6,65 @@ interface SensorData {
     pHLevel: number;
 }
 
+interface QueueData {
+    numberOfPeople: number;
+    waitTime: number;
+}
+
 export default function Dashboard() {
     const [data, setData] = useState<SensorData | null>(null);
+    const [queueData, setQueueData] = useState<QueueData | null>(null);
 
     const fetchData = () => {
         fetch("https://embedded-systems-project-production.up.railway.app/api/data")
             .then((res) => res.json())
             .then((json) => setData(json))
-            .catch((err) => console.error("Error fetching data:", err));
+            .catch((err) => console.error("Error fetching sensor data:", err));
+
+        fetch("https://embedded-systems-project-production.up.railway.app/api/getWaitTime")
+            .then((res) => res.json())
+            .then((json) => setQueueData(json))
+            .catch((err) => console.error("Error fetching queue data:", err));
     };
 
-    // POLLING every 1 second
     useEffect(() => {
-        fetchData(); // fetch immediately
+        fetchData();
         const interval = setInterval(fetchData, 1000);
         return () => clearInterval(interval);
     }, []);
 
-    if (!data) return <p>Loading...</p>;
+    if (!data || !queueData) return <p>Loading...</p>;
 
     const { waterClarity, isLeakDetected, pHLevel } = data;
+    const { numberOfPeople, waitTime } = queueData;
 
-    // BAD conditions
+    // BAD CONDITIONS
     const badClarity = waterClarity !== "Safe";
-    const badLeak = isLeakDetected === true;
+    const badLeak = isLeakDetected;
     const badPH = !(pHLevel >= 4.8 && pHLevel <= 9.2);
 
     const allGood = !badClarity && !badLeak && !badPH;
+
+    // ⭐ WAIT TIME COLOR LOGIC — SAME AS DASHBOARD COLORS
+    let waitBorderColor = "#4CAF50";
+    let waitTextColor = "#4CAF50";
+
+    if (waitTime > 40) {
+        waitBorderColor = "#ff4d4d";
+        waitTextColor = "#ff4d4d";
+    } else if (waitTime > 20) {
+        waitBorderColor = "#ffe066";
+        waitTextColor = "#ffe066";
+    }
+
+    // ⭐ PEOPLE CARD FOLLOWS WAIT TIME COLOR
+    let peopleColor = waitTextColor;
 
     return (
         <div style={styles.page}>
             <h1 style={styles.title}>Water System Dashboard</h1>
 
             <div style={styles.grid}>
-
-                {/* BAD tiles only */}
                 {badClarity && (
                     <div style={{ ...styles.card, border: "4px solid #ff4d4d" }}>
                         <h3 style={styles.label}>Water Clarity</h3>
@@ -62,13 +86,13 @@ export default function Dashboard() {
                     </div>
                 )}
 
-                {/* ALWAYS show the overall status */}
+                {/* OVERALL STATUS */}
                 <div
                     style={{
                         ...styles.card,
                         border: allGood
-                            ? "2px solid rgba(76, 175, 80, 0.6)"   // green thin
-                            : "4px solid rgba(255, 77, 77, 0.9)", // red bold when bad
+                            ? "2px solid rgba(76, 175, 80, 0.6)"
+                            : "4px solid rgba(255, 77, 77, 0.9)",
                     }}
                 >
                     <h3 style={styles.label}>Overall Status</h3>
@@ -81,13 +105,43 @@ export default function Dashboard() {
                         {allGood ? "All Systems Normal" : "SYSTEM ALERT"}
                     </p>
                 </div>
+            </div>
+
+            {/* ⭐ STACKED QUEUE CARDS */}
+            <div style={styles.queueContainer}>
+
+                {/* WAIT CARD */}
+                <div
+                    style={{
+                        ...styles.card,
+                        border: `3px solid ${waitBorderColor}`,
+                        color: waitTextColor,
+                    }}
+                >
+                    <h3 style={styles.label}>Wait Time</h3>
+                    <p style={{ ...styles.value, color: waitTextColor }}>
+                        {waitTime} min
+                    </p>
+                </div>
+
+                {/* PEOPLE CARD (NOW ALWAYS MATCHES WAIT COLOR) */}
+                <div
+                    style={{
+                        ...styles.card,
+                        border: `3px solid ${peopleColor}`,
+                        color: peopleColor,
+                    }}
+                >
+                    <h3 style={styles.label}>People in Line</h3>
+                    <p style={{ ...styles.value, color: peopleColor }}>
+                        {numberOfPeople}
+                    </p>
+                </div>
 
             </div>
         </div>
     );
 }
-
-/* ------------------ Styles ------------------ */
 
 const styles: { [key: string]: React.CSSProperties } = {
     page: {
@@ -97,6 +151,7 @@ const styles: { [key: string]: React.CSSProperties } = {
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
+        color: "white",
     },
     title: {
         fontSize: "32px",
@@ -126,5 +181,12 @@ const styles: { [key: string]: React.CSSProperties } = {
     value: {
         fontSize: "30px",
         fontWeight: 700,
+    },
+    queueContainer: {
+        marginTop: "30px",
+        display: "flex",
+        flexDirection: "column",
+        gap: "20px",
+        width: "320px",
     },
 };
